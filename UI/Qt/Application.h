@@ -76,6 +76,8 @@ class Application final
 
 public:
     // Set in a process that has no windows of Ladybird's own (BrowserHelper.cpp): it gets the new tabs.
+    // Set by the browser helper: downloads go straight into the download folder.
+    bool headless_downloads { false };
     mutable Function<void(Optional<URL::URL>, Optional<u64> view_id, bool behind)> on_helper_new_tab;
 
     AK_ALLOC_WITH_KMALLOC;
