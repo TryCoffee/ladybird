@@ -24,6 +24,17 @@ if (LADYBIRD_INSTALLS_VCPKG_LIBRARIES)
     set(vcpkg_runtime_dependencies RUNTIME_DEPENDENCY_SET ladybird_vcpkg_libraries)
 endif()
 
+# The Browser's helper, which is what gets shipped of all this.
+if (TARGET browser-ladybird)
+    list(APPEND ladybird_applications browser-ladybird)
+    install(TARGETS browser-ladybird
+        ${vcpkg_runtime_dependencies}
+        RUNTIME
+            COMPONENT ladybird_Runtime
+            DESTINATION ${ladybird_executable_install_dir}
+    )
+endif()
+
 # CMake installs the binaries unstripped when it has no strip tool, or ignores the failure to run it, for instance when
 # packaging in a different environment than the build. Refuse to install anything in that case. MSVC-style toolchains
 # have no strip tool to begin with.
