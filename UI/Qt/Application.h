@@ -75,6 +75,9 @@ class Application final
     friend class HubConnection;
 
 public:
+    // Set in a process that has no windows of Ladybird's own (BrowserHelper.cpp): it gets the new tabs.
+    mutable Function<void(Optional<URL::URL>, Optional<u64> view_id, bool behind)> on_helper_new_tab;
+
     AK_ALLOC_WITH_KMALLOC;
 
     struct BookmarkDialogResult {

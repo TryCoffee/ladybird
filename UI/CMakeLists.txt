@@ -229,6 +229,13 @@ if(WIN32)
     target_link_libraries(${LADYBIRD_TARGET} LibDevTools)
 endif()
 
+# The engine as a helper of The Browser.
+if (LINUX AND TARGET ladybird_impl)
+    add_executable(browser-ladybird Qt/BrowserHelper.cpp)
+    target_link_libraries(browser-ladybird PRIVATE ladybird_impl LibMain)
+    add_dependencies(browser-ladybird ladybird)
+endif()
+
 function(set_helper_process_properties)
     set(targets ${ARGV})
     if (APPLE OR WIN32)
