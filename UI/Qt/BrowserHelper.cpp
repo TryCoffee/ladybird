@@ -10,14 +10,19 @@
 //
 // usage: browser-ladybird DATA_DIR|--private LISTS_DIR TEMP_DIR UPLOADS_DIR
 
+#include <LibCore/Directory.h>
+#include <LibCore/StandardPaths.h>
 #include <LibCore/System.h>
 #include <LibFileSystem/FileSystem.h>
+#include <LibGfx/ImageFormats/PNGWriter.h>
 #include <LibMain/Main.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/Utilities.h>
 #include <LibWebView/Settings.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/HubConnection.h>
+#include <UI/Qt/RemoteDownloads.h>
 #include <UI/Qt/WebContentView.h>
 
 #include <QJsonArray>
@@ -61,6 +66,31 @@ struct Tab {
     bool back { false };
     bool forward { false };
     qsizetype blocked { 0 };
+    // Questions the page waits on, by the number the browser knows them by.
+    Function<void(Optional<QString>)> answer;
+    Function<void(QStringList const&)> files;
+    u64 asked { 0 };
+};
+
+class Downloads : public Ladybird::RemoteDownloadsObserver {
+    virtual void download_added(Ladybird::RemoteDownloads::Download const& download) override { tell(download); }
+    virtual void download_updated(Ladybird::RemoteDownloads::Download const& download) override { tell(download); }
+
+    static void tell(Ladybird::RemoteDownloads::Download const& download)
+    {
+        using Status = WebView::FileDownloader::DownloadStatus;
+        auto state = download.status == Status::Completed ? "done"
+            : download.status == Status::Canceled      ? "cancelled"
+            : download.status == Status::Failed        ? "failed"
+                                                       : "running";
+        send("Download", QJsonObject {
+                             { "id", static_cast<qint64>(download.id) },
+                             { "path", text(download.destination.string()) },
+                             { "received", static_cast<qint64>(download.downloaded_size) },
+                             { "total", download.total_size.has_value() ? QJsonValue(static_cast<qint64>(*download.total_size)) : QJsonValue() },
+                             { "state", state },
+                         });
+    }
 };
 
 class Helper {
@@ -96,6 +126,27 @@ public:
 
         if (kind == "Trackers") {
             block(value.toObject());
+            return;
+        }
+        if (kind == "CancelDownload") {
+            Ladybird::RemoteDownloads::the().cancel_download(id);
+            return;
+        }
+        if (kind == "Answered" || kind == "Files") {
+            auto reply = value.toObject();
+            auto it = m_tabs.find(static_cast<u64>(reply.value("view").toDouble()));
+            if (it == m_tabs.end() || static_cast<u64>(reply.value("id").toDouble()) != it->second->asked)
+                return;
+            auto& tab = *it->second;
+            if (kind == "Answered") {
+                if (auto answer = std::exchange(tab.answer, nullptr))
+                    answer(reply.value("text").isString() ? Optional<QString> { reply.value("text").toString() } : Optional<QString> {});
+            } else if (auto files = std::exchange(tab.files, nullptr)) {
+                QStringList paths;
+                for (auto path : reply.value("paths").toArray())
+                    paths << path.toString();
+                files(paths);
+            }
             return;
         }
         if (kind == "Open") {
@@ -187,7 +238,73 @@ private:
         view.on_link_unhover = [id] { send("Link", QJsonArray { static_cast<qint64>(id), QString {} }); };
         view.on_close = [id] { send("Closed", static_cast<qint64>(id)); };
         view.on_open_new_view = [this](auto activate, auto, u64 view_id) { adopt(view_id, activate == Web::HTML::ActivateTab::No); };
+        ask_the_browser(id, *raw);
+        view.on_favicon_change = [id](Optional<Gfx::Bitmap const&> icon) {
+            if (!icon.has_value())
+                return;
+            if (auto png = Gfx::PNGWriter::encode(*icon); !png.is_error()) {
+                auto bytes = QByteArray(reinterpret_cast<char const*>(png.value().data()), static_cast<qsizetype>(png.value().size()));
+                send("Icon", QJsonArray { static_cast<qint64>(id), QString::fromLatin1(bytes.toHex()) });
+            }
+        };
         m_tabs[id] = std::move(tab);
+    }
+
+    // The browser shows the page's dialogs and file pickers itself.
+    void ask_the_browser(u64 id, Tab& tab)
+    {
+        auto view_id = static_cast<qint64>(id);
+        auto dialog = [view_id, raw = &tab](QJsonValue const& kind, Utf16String const& message) {
+            auto utf8 = message.to_utf8();
+            send("Dialog", QJsonObject { { "view", view_id }, { "id", static_cast<qint64>(++raw->asked) }, { "kind", kind }, { "message", text(utf8) } });
+        };
+        auto& view = *tab.view;
+        view.on_request_alert = [dialog, raw = &tab](auto const& message, auto reply) {
+            raw->answer = [reply = AK::move(reply)](Optional<QString>) mutable { reply(); };
+            dialog("Alert", message);
+        };
+        view.on_request_confirm = [dialog, raw = &tab](auto const& message, auto reply) {
+            raw->answer = [reply = AK::move(reply)](Optional<QString> answer) mutable { reply(answer.has_value()); };
+            dialog("Confirm", message);
+        };
+        view.on_request_prompt = [dialog, raw = &tab](auto const& message, auto const& initial, auto reply) {
+            raw->answer = [reply = AK::move(reply)](Optional<QString> answer) mutable {
+                if (!answer.has_value())
+                    return reply({});
+                auto utf8 = answer->toUtf8();
+                reply(Utf16String::from_utf8(StringView { utf8.constData(), static_cast<size_t>(utf8.size()) }));
+            };
+            auto utf8 = initial.to_utf8();
+            dialog(QJsonObject { { "Prompt", text(utf8) } }, message);
+        };
+        view.on_withdraw_dialog = [view_id, raw = &tab] {
+            raw->answer = nullptr;
+            send("Gone", QJsonObject { { "view", view_id }, { "id", static_cast<qint64>(raw->asked) } });
+        };
+        view.on_request_file_picker = [view_id, raw = &tab](auto const& accepted, auto many, auto reply) {
+            QJsonArray extensions;
+            for (auto const& filter : accepted.filters) {
+                if (auto const* extension = filter.template get_pointer<Web::HTML::FileFilter::Extension>()) 
+                    {
+                    auto utf8 = extension->value.to_utf8();
+                    extensions << text(utf8);
+                }
+            }
+            raw->files = [reply = AK::move(reply)](QStringList const& paths) mutable {
+                Vector<Web::HTML::SelectedFile> selected;
+                for (auto const& path : paths) {
+                    auto utf8 = path.toUtf8();
+                    if (auto file = WebView::create_selected_file(ByteString { utf8.constData(), static_cast<size_t>(utf8.size()) }); !file.is_error())
+                        selected.append(file.release_value());
+                }
+                reply(selected);
+            };
+            send("Files", QJsonObject { { "view", view_id }, { "id", static_cast<qint64>(++raw->asked) }, { "many", many == Web::HTML::AllowMultipleFiles::Yes }, { "folder", false }, { "extensions", extensions } });
+        };
+        view.on_withdraw_file_picker = [view_id, raw = &tab] {
+            raw->files = nullptr;
+            send("Gone", QJsonObject { { "view", view_id }, { "id", static_cast<qint64>(raw->asked) } });
+        };
     }
 
     void report(u64 id, Tab& tab)
@@ -292,6 +409,11 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     Ladybird::ChromeStyle::install_application_style();
     QApplication::setQuitOnLastWindowClosed(false);
 
+    // The browser lists the downloads: no save dialog or notice of Ladybird's own.
+    app->headless_downloads = true;
+    // Saving fails without the folder.
+    (void)Core::Directory::create(Core::StandardPaths::downloads_directory(), Core::Directory::CreateDirectories::Yes);
+    Downloads downloads;
     Helper helper { *app, is_private ? WebView::IsPrivate::Yes : WebView::IsPrivate::No };
 
     QByteArray input;
