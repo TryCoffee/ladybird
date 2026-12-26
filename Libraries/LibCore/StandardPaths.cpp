@@ -330,6 +330,9 @@ ByteString StandardPaths::tempfile_directory()
 #if defined(AK_OS_WINDOWS)
     return getenv("TEMP");
 #else
+    // The Browser gives its helper a private folder in memory, and lets it into no other.
+    if (auto const* directory = getenv("TMPDIR"); directory && directory[0] == '/')
+        return directory;
     return "/tmp";
 #endif
 }
