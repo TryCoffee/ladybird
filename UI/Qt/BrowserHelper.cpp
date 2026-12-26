@@ -434,7 +434,7 @@ private:
 
 }
 
-ErrorOr<int> ladybird_main(Main::Arguments arguments)
+static ErrorOr<int> run(Main::Arguments arguments)
 {
     if (arguments.strings.size() < 3)
         return Error::from_string_literal("usage: browser-ladybird DATA_DIR|--private LISTS_DIR TEMP_DIR UPLOADS_DIR");
@@ -514,4 +514,13 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
         hub->async_ui_did_start();
 
     return app->execute();
+}
+
+ErrorOr<int> ladybird_main(Main::Arguments arguments)
+{
+    auto status = TRY(run(arguments));
+    // All is closed and stored, but threads of the pool may still have something to tell the event loop, which is gone:
+    // no time for the cleaning up of libraries that exit() does.
+    fflush(nullptr);
+    _exit(status);
 }
