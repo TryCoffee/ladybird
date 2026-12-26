@@ -60,6 +60,12 @@ public:
 
     static PageHost* find(u64 id);
 
+#ifdef LADYBIRD_QT_USE_IOSURFACE_LAYER
+    // Set by a program that shows the remote layers elsewhere: it gets the ID of each one's context (0: none), and the
+    // host does not show it itself.
+    static Function<void(QWidget& covered_widget, u32 context_id)> on_remote_layer;
+#endif
+
     void add_view(WebContentView&);
     void remove_view(WebContentView&);
     // Without a view, the host shows nothing.
