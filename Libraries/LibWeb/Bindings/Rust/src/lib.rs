@@ -92,6 +92,8 @@ pub(crate) mod geometry;
 #[cfg(not(test))]
 pub(crate) mod high_resolution_time;
 #[cfg(not(test))]
+pub(crate) mod fingerprint;
+#[cfg(not(test))]
 pub(crate) mod html;
 /// The part of it that the tests cover, which does not touch the runtime.
 #[cfg(test)]

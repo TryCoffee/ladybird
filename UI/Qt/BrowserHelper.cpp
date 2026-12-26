@@ -23,6 +23,7 @@
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/RemoteDownloads.h>
+#include <UI/Qt/StringUtils.h>
 #include <UI/Qt/WebContentView.h>
 #ifdef AK_OS_MACOS
 #    include <UI/Qt/BrowserHelperMac.h>
@@ -32,6 +33,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRandomGenerator>
 #include <QSocketNotifier>
 #include <QVBoxLayout>
 
@@ -136,6 +138,16 @@ public:
         }
         if (kind == "Trackers") {
             block(value.toObject());
+            return;
+        }
+        if (kind == "Fingerprinting") {
+            // Another secret in each run, so that no site knows this computer again after a restart.
+            static auto const secret = QRandomGenerator::system()->generate64() | 1;
+            auto rules = value.toObject();
+            Vector<String> exceptions;
+            for (auto site : rules.value("allowed").toArray())
+                exceptions.append(ak_string_from_qstring(site.toString()));
+            Ladybird::HubConnection::the().async_set_fingerprint_protection(rules.value("resist").toBool() ? secret : 0, move(exceptions));
             return;
         }
         if (kind == "CancelDownload") {

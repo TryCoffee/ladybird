@@ -10,6 +10,7 @@
 use core::cell::{Cell, RefCell};
 use core::marker::PhantomData;
 use core::ops::Deref;
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use ak::time::{Duration, MonotonicTime};
@@ -23,7 +24,7 @@ use super::constants::{
     GL_HALF_FLOAT, GL_HALF_FLOAT_OES, GL_INT, GL_INT_2_10_10_10_REV, GL_INVALID_ENUM, GL_INVALID_OPERATION,
     GL_INVALID_VALUE, GL_MAX_3D_TEXTURE_SIZE, GL_MAX_ARRAY_TEXTURE_LAYERS, GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,
     GL_MAX_CUBE_MAP_TEXTURE_SIZE, GL_MAX_DRAW_BUFFERS, GL_MAX_TEXTURE_SIZE, GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS,
-    GL_MAX_UNIFORM_BUFFER_BINDINGS, GL_MAX_VERTEX_ATTRIBS, GL_NO_ERROR, GL_READ_FRAMEBUFFER, GL_SAMPLES, GL_SHORT,
+    GL_MAX_UNIFORM_BUFFER_BINDINGS, GL_MAX_VERTEX_ATTRIBS, GL_NO_ERROR, GL_READ_FRAMEBUFFER, GL_RGBA, GL_SAMPLES, GL_SHORT,
     GL_TEXTURE_2D, GL_TEXTURE_2D_ARRAY, GL_TEXTURE_3D, GL_TEXTURE_CUBE_MAP, GL_TEXTURE_CUBE_MAP_NEGATIVE_Z,
     GL_TEXTURE_CUBE_MAP_POSITIVE_X, GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, GL_UNSIGNED_BYTE, GL_UNSIGNED_INT,
     GL_UNSIGNED_INT_2_10_10_10_REV, GL_UNSIGNED_SHORT,
@@ -51,10 +52,12 @@ use super::web_gl_transform_feedback::{TransformFeedbackActivity, WebGLTransform
 use super::web_gl_uniform_location::WebGLUniformLocation;
 use super::web_gl_vertex_array_object::{VertexArrayState, WebGLVertexArrayObject};
 use super::web_gl_vertex_array_object_oes::WebGLVertexArrayObjectOES;
+use crate::bindings::environment_settings_object::settings_object_of_realm;
 use crate::bindings::interface::{Inherits, Interface, Ref, Wrappable};
 use crate::bindings::{Exception, WebIdlResult};
 use crate::canvas_2d::canvas::{Canvas, CanvasImageSourceKind, capture_video_frame, image_frame_from_pixels};
 use crate::canvas_2d::compositor_memory::CompositorMemory;
+use crate::fingerprint;
 use crate::html::canvas_bitmap::ReadIn;
 use crate::html::html_canvas_element::{self, canvas_element};
 use crate::platform::timer::CppTimer;
@@ -475,6 +478,35 @@ impl ContextState {
 
     pub(crate) fn realm(&self) -> Gc<Realm> {
         self.realm
+    }
+
+    /// The pixels that readPixels() writes, as the page gets to see them.
+    pub(super) fn pixels_for_page<'p>(
+        &self,
+        pixels: &'p [u8],
+        width: i32,
+        height: i32,
+        format: u32,
+        r#type: u32,
+    ) -> Cow<'p, [u8]> {
+        let (Ok(width), Ok(height)) = (usize::try_from(width), usize::try_from(height)) else {
+            return pixels.into();
+        };
+        let row_size = width.saturating_mul(4);
+        if format != GL_RGBA || r#type != GL_UNSIGNED_BYTE || row_size == 0 || height == 0 || pixels.len() < row_size {
+            return pixels.into();
+        }
+        // NB: Rows can be further apart than they are long, as the page asked for with pixelStorei().
+        let pitch = match (pixels.len() - row_size).checked_div(height - 1) {
+            Some(pitch) if pitch >= row_size && pitch.is_multiple_of(4) => pitch,
+            _ => row_size,
+        };
+        let Some(token) = fingerprint::token(&settings_object_of_realm(Vm::of_this_thread(), self.realm)) else {
+            return pixels.into();
+        };
+        let mut pixels = pixels.to_vec();
+        fingerprint::noise_pixels(token, &mut pixels, width, pitch, false);
+        pixels.into()
     }
 
     pub(crate) fn canvas(&self) -> Canvas {
