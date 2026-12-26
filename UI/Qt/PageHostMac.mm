@@ -62,6 +62,8 @@ static Class core_animation_layer_host_class()
     return layer_host_class;
 }
 
+Function<void(QWidget&, u32)> PageHost::on_remote_layer;
+
 bool PageHost::can_host_remote_layers()
 {
     return core_animation_layer_host_class() != nil;
@@ -179,7 +181,13 @@ void PageHost::release_resized_frame_with_commit(u64 token)
 
 void PageHost::remote_layer_changed(Compositing::RemoteLayerHostHandle host_handle)
 {
-    m_remote_layer_context_id = host_handle.kind == Compositing::RemoteLayerHostKind::CoreAnimationContext ? static_cast<u32>(host_handle.id) : 0;
+    auto context_id = host_handle.kind == Compositing::RemoteLayerHostKind::CoreAnimationContext ? static_cast<u32>(host_handle.id) : 0;
+    if (on_remote_layer) {
+        if (m_covered_widget)
+            on_remote_layer(*m_covered_widget, context_id);
+        return;
+    }
+    m_remote_layer_context_id = context_id;
     update_remote_layer_host();
     present_frame_of_shown_view();
 }

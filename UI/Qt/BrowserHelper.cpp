@@ -6,7 +6,7 @@
 
 // Ladybird's engine as a helper of The Browser (engines/protocol.rs there): one JSON message per line on
 // standard input and output. Every tab is a bare window holding Ladybird's page widget, shown in the
-// browser's own compositor. No Ladybird toolbar, tabs or windows.
+// browser's own compositor (on macOS: BrowserHelperMac.mm). No Ladybird toolbar, tabs or windows.
 //
 // usage: browser-ladybird DATA_DIR|--private LISTS_DIR TEMP_DIR UPLOADS_DIR
 
@@ -24,6 +24,10 @@
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/RemoteDownloads.h>
 #include <UI/Qt/WebContentView.h>
+#ifdef AK_OS_MACOS
+#    include <UI/Qt/BrowserHelperMac.h>
+#    include <UI/Qt/PageHost.h>
+#endif
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -159,6 +163,19 @@ public:
             open(id);
             return;
         }
+#ifdef AK_OS_MACOS
+        if (kind == "Place" || kind == "Input") {
+            auto of = value.toObject();
+            auto it = m_tabs.find(static_cast<u64>(of.value("view").toDouble()));
+            if (it == m_tabs.end())
+                return;
+            if (kind == "Place")
+                Ladybird::BrowserHelperMac::place(it->second->window, of);
+            else
+                Ladybird::BrowserHelperMac::input(*it->second->view, of.value("input"));
+            return;
+        }
+#endif
         auto it = m_tabs.find(id);
         if (it == m_tabs.end())
             return;
@@ -188,6 +205,16 @@ public:
             m_tabs.erase(it);
         }
     }
+
+#ifdef AK_OS_MACOS
+    void layer(QWidget const& view, u32 context_id)
+    {
+        for (auto const& [id, tab] : m_tabs) {
+            if (tab->view == &view)
+                send("Layer", QJsonArray { static_cast<qint64>(id), static_cast<qint64>(context_id) });
+        }
+    }
+#endif
 
 private:
     // The browser's switch for tracker blocking, and the sites the user lets through.
@@ -225,6 +252,10 @@ private:
         // The window's app id, by which the browser knows which tab it is.
         QGuiApplication::setDesktopFileName(QStringLiteral("browser-view-%1").arg(id));
         tab->window.setWindowFlag(Qt::FramelessWindowHint);
+#ifdef AK_OS_MACOS
+        // As if it were on screen, for the page and for Qt.
+        tab->window.setAttribute(Qt::WA_DontShowOnScreen);
+#endif
         // Without a size it never appears; the browser then gives it the page's.
         tab->window.resize(800, 600);
         auto* layout = new QVBoxLayout(&tab->window);
@@ -254,6 +285,10 @@ private:
             }
         };
         m_tabs[id] = std::move(tab);
+#ifdef AK_OS_MACOS
+        auto* pointer = new PointerWatch(view, id);
+        view.installEventFilter(pointer);
+#endif
     }
 
     // The browser shows the page's dialogs and file pickers itself.
@@ -341,6 +376,30 @@ private:
         }
     }
 
+#ifdef AK_OS_MACOS
+    // Tells the browser which pointer the page wants.
+    struct PointerWatch : public QObject {
+        PointerWatch(QObject& view, u64 id)
+            : QObject(&view)
+            , m_id(id)
+        {
+        }
+        virtual bool eventFilter(QObject* view, QEvent* event) override
+        {
+            if (event->type() == QEvent::CursorChange) {
+                auto name = Ladybird::BrowserHelperMac::pointer_name(static_cast<QWidget*>(view)->cursor());
+                if (name != m_name) {
+                    m_name = name;
+                    send("Cursor", QJsonArray { static_cast<qint64>(m_id), name });
+                }
+            }
+            return false;
+        }
+        u64 m_id;
+        QString m_name;
+    };
+#endif
+
     void new_tab(QString const& url, bool behind)
     {
         if (m_tabs.empty())
@@ -408,6 +467,9 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     pointers.append(nullptr);
 
     MUST(Core::System::signal(SIGPIPE, SIG_IGN));
+#ifdef AK_OS_MACOS
+    Ladybird::BrowserHelperMac::before_application_starts();
+#endif
     QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
     auto app = TRY(Ladybird::Application::create({ static_cast<int>(storage.size()), pointers.data(), strings.span() }));
     if (auto status = app->exit_status_if_done(); status.has_value())
@@ -415,12 +477,19 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     Ladybird::ChromeStyle::install_application_style();
     QApplication::setQuitOnLastWindowClosed(false);
 
+#ifdef AK_OS_MACOS
+    Ladybird::BrowserHelperMac::application_started();
+#endif
+
     // The browser lists the downloads: no save dialog or notice of Ladybird's own.
     app->headless_downloads = true;
     // Saving fails without the folder.
     (void)Core::Directory::create(Core::StandardPaths::downloads_directory(), Core::Directory::CreateDirectories::Yes);
     Downloads downloads;
     Helper helper { *app, is_private ? WebView::IsPrivate::Yes : WebView::IsPrivate::No };
+#ifdef AK_OS_MACOS
+    Ladybird::PageHost::on_remote_layer = [&](QWidget& widget, u32 context_id) { helper.layer(widget, context_id); };
+#endif
 
     QByteArray input;
     QSocketNotifier notifier(STDIN_FILENO, QSocketNotifier::Read);

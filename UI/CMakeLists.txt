@@ -230,10 +230,15 @@ if(WIN32)
 endif()
 
 # The engine as a helper of The Browser.
-if (LINUX AND TARGET ladybird_impl)
+if ((LINUX OR APPLE) AND TARGET ladybird_impl)
     add_executable(browser-ladybird Qt/BrowserHelper.cpp)
     target_link_libraries(browser-ladybird PRIVATE ladybird_impl LibMain)
     add_dependencies(browser-ladybird ladybird)
+    if (APPLE)
+        target_sources(browser-ladybird PRIVATE Qt/BrowserHelperMac.mm)
+        # With the processes it starts.
+        set_target_properties(browser-ladybird PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ladybird>")
+    endif()
 endif()
 
 function(set_helper_process_properties)
