@@ -33,6 +33,10 @@ struct LoaderConfig {
     NonnullRefPtr<SharedSiteCompatibilityData const> site_compatibility;
     Vector<String> preferred_languages;
     bool enable_global_privacy_control { false };
+    // Protection from fingerprinting: what the pages of a site read is changed by a number made of the site and this
+    // secret, or not at all if it is 0 or the site is one of the exceptions, which are hosts.
+    u64 fingerprint_secret { 0 };
+    Vector<String> fingerprint_exceptions {};
     // Whether speculative connections and lookups are made, as for preconnect, dns-prefetch and prefetch links.
     bool network_prediction_enabled { true };
 

@@ -25,6 +25,7 @@ use super::audio_listener::AudioListener;
 use super::base_audio_context::{AnyBaseAudioContext, AudioContextState, BaseAudioContext};
 use super::offline_audio_completion_event::OfflineAudioCompletionEvent;
 use crate::bindings::cpp_cell::CppCell;
+use crate::bindings::environment_settings_object::settings_object_of_realm;
 use crate::bindings::event_target::{CppEventTarget, GetTheParent};
 use crate::bindings::global_object::window_from_global_object;
 use crate::bindings::interface::{
@@ -34,6 +35,7 @@ use crate::bindings::world::BrandedCallContext;
 use crate::bindings::world::with_call_context;
 use crate::bindings::world::{self, StoredPromise};
 use crate::bindings::{Exception, WebIdlResult};
+use crate::fingerprint;
 use crate::dom::event::{Event, EventInit};
 
 pub(crate) struct OfflineAudioContextOptions {
@@ -300,11 +302,19 @@ impl OfflineAudioContext {
     fn finish_rendering(&self, vm: &Vm, promise: StoredPromise, rendered_channels: &[Vec<f32>]) {
         // NB: Copy the rendered samples into [[rendered buffer]].
         let buffer = self.rendered_buffer.get().expect("offline rendering has a buffer");
+        let token = fingerprint::token(&settings_object_of_realm(vm, self.context.realm()));
         with_call_context(vm, self.context.realm(), |cx| {
             for channel_index in 0..self.number_of_channels {
                 let channel_data = AudioBuffer::get_channel_data(&buffer, cx, channel_index)
                     .unwrap_or_else(|_| panic!("the rendered channel exists"));
-                overwrite_float32_array(&channel_data, &rendered_channels[channel_index as usize]);
+                let rendered = &rendered_channels[channel_index as usize];
+                if let Some(token) = token {
+                    let mut samples = rendered.clone();
+                    fingerprint::noise_samples(token, &mut samples);
+                    overwrite_float32_array(&channel_data, &samples);
+                } else {
+                    overwrite_float32_array(&channel_data, rendered);
+                }
             }
 
             // AD-HOC: Other engines transition the context to "closed" once rendering completes.

@@ -17,7 +17,7 @@ use libjs_rust::api::{
     ArrayBufferOrder, TypedArrayBase, is_typed_array_out_of_bounds, make_typed_array_with_buffer_witness_record,
     typed_array_length,
 };
-use libjs_rust::api::{Gc, Trace};
+use libjs_rust::api::{Gc, Trace, Vm};
 use libweb_webaudio::control_message::FfiSharedCppObject;
 use libweb_webaudio::rendering::analyser_render_node::create_analyser_render_node;
 use libweb_webaudio::rendering::audio_frame_ring::{AudioFrameRing, AudioFrameRingCallbacks};
@@ -29,10 +29,12 @@ use super::audio_node::{
     AnyAudioNode, AudioNode, AudioNodeDefaultOptions, AudioNodeOptions, ChannelCountMode, ChannelInterpretation,
 };
 use super::base_audio_context::{AnyBaseAudioContext, BaseAudioContext};
+use crate::bindings::environment_settings_object::settings_object_of_realm;
 use crate::bindings::event_target::{CppEventTarget, GetTheParent};
 use crate::bindings::interface::{Ref, Wrappable, allocate, inherits};
 use crate::bindings::world::BrandedCallContext;
 use crate::bindings::{Exception, WebIdlResult};
+use crate::fingerprint;
 
 // https://webaudio.github.io/web-audio-api/#AnalyserNode
 #[derive(Trace)]
@@ -308,6 +310,14 @@ impl AnalyserNode {
         result
     }
 
+    /// Protection from fingerprinting, for samples that a page reads.
+    fn noise(&self, samples: &mut [f32]) {
+        let settings = settings_object_of_realm(Vm::of_this_thread(), self.node.context_value().realm());
+        if let Some(token) = fingerprint::token(&settings) {
+            fingerprint::noise_samples(token, samples);
+        }
+    }
+
     // https://webaudio.github.io/web-audio-api/#dom-analysernode-getfloatfrequencydata
     pub(crate) fn get_float_frequency_data(
         &self,
@@ -317,7 +327,8 @@ impl AnalyserNode {
         // Write the current frequency data into array. If array has fewer elements than the frequencyBinCount,
         // the excess elements will be dropped. If array has more elements than the frequencyBinCount, the
         // excess elements will be ignored. The most recent fftSize frames are used in computing the frequency data.
-        let data = self.current_frequency_data();
+        let mut data = self.current_frequency_data();
+        self.noise(&mut data);
         let record = make_typed_array_with_buffer_witness_record(&array, ArrayBufferOrder::SeqCst);
         if is_typed_array_out_of_bounds(&record) {
             return Ok(());
@@ -377,7 +388,8 @@ impl AnalyserNode {
         // Write the current time-domain data (waveform data) into array. If array has fewer elements than the
         // value of fftSize, the excess elements will be dropped. If array has more elements than the value of
         // fftSize, the excess elements will be ignored. The most recent fftSize frames are written (after downmixing).
-        let data = self.current_time_domain_data();
+        let mut data = self.current_time_domain_data();
+        self.noise(&mut data);
         let record = make_typed_array_with_buffer_witness_record(&array, ArrayBufferOrder::SeqCst);
         if is_typed_array_out_of_bounds(&record) {
             return Ok(());

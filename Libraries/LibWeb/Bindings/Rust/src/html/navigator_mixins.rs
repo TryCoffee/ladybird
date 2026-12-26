@@ -27,6 +27,7 @@ use crate::bindings::environment_settings_object::CppEnvironmentSettingsObject;
 use crate::bindings::interface::{NavigatorCompatibilityMode, Ref, navigator_compatibility_mode};
 use crate::bindings::world::BrandedCallContext;
 use crate::html::window_or_worker_global_scope::global_scope_object_in;
+use crate::fingerprint;
 use crate::storage_api::storage_manager::StorageManager;
 use crate::web_locks::lock_manager::LockManager;
 
@@ -266,13 +267,16 @@ pub(crate) fn on_line() -> bool {
 }
 
 // https://html.spec.whatwg.org/multipage/workers.html#dom-navigator-hardwareconcurrency
-pub(crate) fn hardware_concurrency() -> u64 {
+pub(crate) fn hardware_concurrency(settings: &CppEnvironmentSettingsObject) -> u64 {
     // The navigator.hardwareConcurrency attribute's getter must return a number between 1 and the number of logical
     // processors potentially available to the user agent. If this cannot be determined, the getter must return 1.
     // User agents should err toward exposing the number of logical processors available, using lower values only in
     // cases where there are user-agent specific limits in place (such as a limitation on the number of workers that
     // can be created) or when the user agent desires to limit fingerprinting possibilities.
     let logical_processors = web_html_hardware_concurrency();
+    if let Some(token) = fingerprint::token(settings) {
+        return fingerprint::other_threads(token, u64::from(logical_processors));
+    }
 
     // NB: In WebKit mode, the count is capped the way the claimed engine caps it: 8 on a machine with eight or more
     //     logical processors, and 4 on the rest. The real count would single the navigator out as not that engine.

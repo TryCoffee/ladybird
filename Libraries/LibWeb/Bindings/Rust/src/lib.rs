@@ -238,6 +238,8 @@ pub(crate) mod geometry;
     reason = "the bindings call every attribute and operation as one that can throw"
 )]
 pub(crate) mod high_resolution_time;
+#[cfg(not(test))]
+pub(crate) mod fingerprint;
 #[cfg_attr(
     not(web_idl_bindings),
     allow(dead_code, reason = "only the generated bindings use the interfaces")

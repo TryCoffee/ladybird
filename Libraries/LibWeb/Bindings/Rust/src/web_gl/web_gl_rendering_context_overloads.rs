@@ -113,7 +113,8 @@ impl RenderingContext<WebGL1> {
         };
         self.proxy
             .read_pixels_robust_angle(x, y, width, height, format, r#type, buf_size, |_, pixels| {
-                if write_checked(&view, pixels, 0).is_err() {
+                let pixels = self.pixels_for_page(pixels, width, height, format, r#type);
+                if write_checked(&view, &pixels, 0).is_err() {
                     self.set_error(GL_INVALID_OPERATION);
                 }
             });

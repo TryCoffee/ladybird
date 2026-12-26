@@ -23,6 +23,7 @@ use crate::bindings::world::BrandedCallContext;
 use crate::bindings::{Exception, WebIdlResult};
 use crate::canvas_2d::canvas::image_frame_from_pixels;
 use crate::canvas_2d::context::{CanvasKind, ContextState, RenderingContext2D};
+use crate::fingerprint;
 
 /// The size of a pixel of an ImageData and of a readback, whose pixels are RGBA8888.
 const BYTES_PER_PIXEL: usize = 4;
@@ -359,6 +360,18 @@ impl<K: CanvasKind> RenderingContext2D<K> {
                     .add((destination_y + row) * destination_pitch + destination_x * BYTES_PER_PIXEL);
                 core::ptr::copy_nonoverlapping(source, destination, row_size);
             }
+        }
+        if let Some(token) = fingerprint::token(&self.canvas_handle().settings_object()) {
+            // SAFETY: As above. Nothing else refers to the pixels of the new ImageData yet.
+            let pixels = unsafe {
+                ak::slice_from_raw_parts_mut(
+                    image_data_pixels
+                        .as_ptr()
+                        .add(destination_y * destination_pitch + destination_x * BYTES_PER_PIXEL),
+                    (rows - 1) * destination_pitch + row_size,
+                )
+            };
+            fingerprint::noise_pixels(token, pixels, row_size / BYTES_PER_PIXEL, destination_pitch, false);
         }
 
         // 7. Set the pixels values of imageData for areas of the source rectangle that are outside of the output

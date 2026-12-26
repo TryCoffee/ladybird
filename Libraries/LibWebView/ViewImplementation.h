@@ -163,6 +163,7 @@ class WEBVIEW_API ViewImplementation
 public:
     // Tells the processes of the pages of the view whether speculative connections and lookups are made.
     void network_prediction_changed();
+    void fingerprint_protection_changed();
 
     virtual ~ViewImplementation();
 
