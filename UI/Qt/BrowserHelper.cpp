@@ -124,6 +124,12 @@ public:
         auto list = value.toArray();
         auto id = static_cast<u64>((value.isArray() ? list.at(0) : value).toDouble());
 
+        if (kind == "Dark") {
+            auto appearance = Ladybird::Application::settings().appearance();
+            appearance.website_color_scheme = value.toBool() ? WebView::ThemePreference::Dark : WebView::ThemePreference::Light;
+            Ladybird::Application::settings().set_appearance(appearance);
+            return;
+        }
         if (kind == "Trackers") {
             block(value.toObject());
             return;
