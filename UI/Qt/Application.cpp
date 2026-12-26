@@ -2742,6 +2742,11 @@ void Application::ask_user_for_download_path(ByteString const& file, IPC::Reply<
     if (!QDir { directory }.exists())
         directory = QDir::homePath();
 
+    if (headless_downloads) {
+        reply(Optional<ByteString> { file });
+        return;
+    }
+
     auto* dialog = new QFileDialog(nullptr, "Select save location", directory);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setAcceptMode(QFileDialog::AcceptSave);
@@ -2771,6 +2776,9 @@ static QMessageBox* create_message_box(QMessageBox::Icon icon, StringView text, 
 
 void Application::display_download_confirmation_dialog(StringView download_name, ByteString const& path) const
 {
+    if (headless_downloads)
+        return;
+
     auto message = MUST(String::formatted("{} saved to: {}", download_name, path));
 
     auto* dialog = create_message_box(QMessageBox::Information, message, active_window_if_any());
