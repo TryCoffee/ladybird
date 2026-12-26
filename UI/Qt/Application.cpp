@@ -2637,6 +2637,10 @@ BrowserWindow* Application::window_for_new_tab(Optional<u64> source_view_id, Web
 
 void Application::open_view_in_new_tab(u64 view_id, Optional<u64> source_view_id, WebView::IsPrivate is_private, Web::HTML::ActivateTab activate_tab)
 {
+    if (on_helper_new_tab) {
+        on_helper_new_tab({}, view_id, activate_tab == Web::HTML::ActivateTab::No);
+        return;
+    }
     if (auto* window = window_for_new_tab(source_view_id, is_private))
         window->create_new_tab(activate_tab, view_id);
     else
@@ -2645,6 +2649,10 @@ void Application::open_view_in_new_tab(u64 view_id, Optional<u64> source_view_id
 
 void Application::open_url_in_new_tab(URL::URL const& url, Web::HTML::ActivateTab activate_tab, Optional<u64> source_view_id, WebView::IsPrivate is_private) const
 {
+    if (on_helper_new_tab) {
+        on_helper_new_tab(url, {}, activate_tab == Web::HTML::ActivateTab::No);
+        return;
+    }
     auto* window = window_for_new_tab(source_view_id, is_private);
     if (!window) {
         const_cast<Application&>(*this).new_window({ url }, {}, BrowserWindow::IsPopupWindow::No, is_private);
@@ -2681,11 +2689,19 @@ void Application::open_urls_in_new_tabs(ReadonlySpan<URL::URL> urls) const
 
 void Application::open_url_in_new_window(URL::URL const& url, WebView::IsPrivate is_private)
 {
+    if (on_helper_new_tab) {
+        on_helper_new_tab(url, {}, false);
+        return;
+    }
     new_window({ url }, configuration_for_new_window(), BrowserWindow::IsPopupWindow::No, is_private);
 }
 
 void Application::open_navigation_in_new_tab(Web::HTML::PreparedNavigationDescriptor navigation, Web::HTML::ActivateTab activate_tab, Optional<u64> source_view_id, WebView::IsPrivate is_private) const
 {
+    if (on_helper_new_tab) {
+        on_helper_new_tab(navigation.url, {}, activate_tab == Web::HTML::ActivateTab::No);
+        return;
+    }
     auto* window = window_for_new_tab(source_view_id, is_private);
     if (!window) {
         auto url = navigation.url;
@@ -2707,6 +2723,10 @@ void Application::open_navigation_in_new_tab(Web::HTML::PreparedNavigationDescri
 
 void Application::open_navigation_in_new_window(Web::HTML::PreparedNavigationDescriptor navigation, WebView::IsPrivate is_private)
 {
+    if (on_helper_new_tab) {
+        on_helper_new_tab(navigation.url, {}, false);
+        return;
+    }
     auto url = navigation.url;
     new_window({ move(url) }, configuration_for_new_window(), BrowserWindow::IsPopupWindow::No, is_private, {}, ShowWindow::Yes, move(navigation));
 }
