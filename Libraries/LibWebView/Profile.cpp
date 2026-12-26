@@ -124,7 +124,7 @@ ErrorOr<Profile> Profile::create(ProfileSelection const& selection, ProfileRoots
     if (selection.temporary) {
         TRY(Core::Directory::create(roots.temporary, Core::Directory::CreateDirectories::Yes, 0700));
 
-        auto root = LexicalPath::join(roots.temporary, ByteString::formatted("ladybird-profile-{:016x}-{:016x}", get_random<u64>(), get_random<u64>())).string();
+        auto root = LexicalPath::join(roots.temporary, ByteString::formatted("profile-{:016x}", get_random<u64>())).string();
         TRY(Core::Directory::create(root, Core::Directory::CreateDirectories::Yes, 0700));
         root = TRY(FileSystem::real_path(root));
 
