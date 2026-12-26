@@ -265,15 +265,15 @@ private:
             send("Dialog", QJsonObject { { "view", view_id }, { "id", static_cast<qint64>(++raw->asked) }, { "kind", kind }, { "message", text(utf8) } });
         };
         auto& view = *tab.view;
-        view.on_request_alert = [dialog, raw = &tab](auto const& message, auto reply) {
+        view.on_request_alert = [dialog, raw = &tab](auto const&, auto const& message, auto reply) {
             raw->answer = [reply = AK::move(reply)](Optional<QString>) mutable { reply(); };
             dialog("Alert", message);
         };
-        view.on_request_confirm = [dialog, raw = &tab](auto const& message, auto reply) {
+        view.on_request_confirm = [dialog, raw = &tab](auto const&, auto const& message, auto reply) {
             raw->answer = [reply = AK::move(reply)](Optional<QString> answer) mutable { reply(answer.has_value()); };
             dialog("Confirm", message);
         };
-        view.on_request_prompt = [dialog, raw = &tab](auto const& message, auto const& initial, auto reply) {
+        view.on_request_prompt = [dialog, raw = &tab](auto const&, auto const& message, auto const& initial, auto reply) {
             raw->answer = [reply = AK::move(reply)](Optional<QString> answer) mutable {
                 if (!answer.has_value())
                     return reply({});
