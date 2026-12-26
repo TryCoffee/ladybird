@@ -11,8 +11,10 @@
 // usage: browser-ladybird DATA_DIR|--private LISTS_DIR TEMP_DIR UPLOADS_DIR
 
 #include <LibCore/System.h>
+#include <LibFileSystem/FileSystem.h>
 #include <LibMain/Main.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/Settings.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/HubConnection.h>
@@ -58,6 +60,7 @@ struct Tab {
     bool loading { false };
     bool back { false };
     bool forward { false };
+    qsizetype blocked { 0 };
 };
 
 class Helper {
@@ -91,6 +94,10 @@ public:
         auto list = value.toArray();
         auto id = static_cast<u64>((value.isArray() ? list.at(0) : value).toDouble());
 
+        if (kind == "Trackers") {
+            block(value.toObject());
+            return;
+        }
         if (kind == "Open") {
             open(id);
             return;
@@ -126,6 +133,27 @@ public:
     }
 
 private:
+    // The browser's switch for tracker blocking, and the sites the user lets through.
+    void block(QJsonObject const& rules)
+    {
+        auto& settings = Ladybird::Application::settings();
+        settings.set_content_blocker_enabled(rules.value("on").toBool());
+        QStringList allowed;
+        for (auto site : rules.value("allowed").toArray())
+            allowed << site.toString();
+        Vector<String> before;
+        for (auto const& site : settings.content_blocker_disabled_sites())
+            before.append(site);
+        for (auto const& site : before) {
+            if (!allowed.contains(text(site.bytes_as_string_view())))
+                (void)settings.set_content_blocker_enabled_for_site(site.bytes_as_string_view(), true);
+        }
+        for (auto const& site : allowed) {
+            auto utf8 = site.toUtf8();
+            (void)settings.set_content_blocker_enabled_for_site(StringView { utf8.constData(), static_cast<size_t>(utf8.size()) }, false);
+        }
+    }
+
     Ladybird::WebContentViewInitialState initial_state() const
     {
         Ladybird::WebContentViewInitialState state;
@@ -179,6 +207,10 @@ private:
             tab.loading = loading;
             send("Progress", QJsonArray { view_id, loading ? QJsonValue(0.5) : QJsonValue(QJsonValue::Null) });
         }
+        if (auto blocked = static_cast<qsizetype>(view.content_blocking_snapshot().blocked_resources.size()); blocked != tab.blocked) {
+            tab.blocked = blocked;
+            send("Blocked", QJsonArray { view_id, static_cast<qint64>(blocked) });
+        }
         if (view.can_navigate_back() != tab.back || view.can_navigate_forward() != tab.forward) {
             tab.back = view.can_navigate_back();
             tab.forward = view.can_navigate_forward();
@@ -222,7 +254,7 @@ private:
 
 ErrorOr<int> ladybird_main(Main::Arguments arguments)
 {
-    if (arguments.strings.size() < 2)
+    if (arguments.strings.size() < 3)
         return Error::from_string_literal("usage: browser-ladybird DATA_DIR|--private LISTS_DIR TEMP_DIR UPLOADS_DIR");
     s_browser = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
     if (s_browser < 0 || dup2(STDERR_FILENO, STDOUT_FILENO) != STDOUT_FILENO)
@@ -240,6 +272,11 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     } else {
         storage.append("--profile-path");
         storage.append(ByteString::formatted("{}/profile", arguments.strings[1]));
+    }
+    // The browser's own filter lists.
+    if (auto rules = ByteString::formatted("{}/combined.txt", arguments.strings[2]); FileSystem::is_regular_file(rules)) {
+        storage.append("--content-blocker-list");
+        storage.append(move(rules));
     }
     for (auto& argument : storage) {
         pointers.append(const_cast<char*>(argument.characters()));
