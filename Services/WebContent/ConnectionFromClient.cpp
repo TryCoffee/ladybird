@@ -3670,6 +3670,15 @@ void ConnectionFromClient::set_enable_global_privacy_control(Web::PageId, bool e
     Web::update_loader_config([&](auto& config) { config.enable_global_privacy_control = enable; });
 }
 
+void ConnectionFromClient::set_fingerprint_protection(Web::PageId, u64 secret, Vector<String> exceptions)
+{
+    Gfx::FontDatabase::set_only_common_fonts(secret != 0);
+    Web::update_loader_config([&](auto& config) {
+        config.fingerprint_secret = secret;
+        config.fingerprint_exceptions = move(exceptions);
+    });
+}
+
 void ConnectionFromClient::set_network_prediction_enabled(Web::PageId, bool enabled)
 {
     Web::update_loader_config([&](auto& config) { config.network_prediction_enabled = enabled; });

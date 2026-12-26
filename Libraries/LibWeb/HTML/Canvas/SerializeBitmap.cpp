@@ -24,6 +24,9 @@ Gfx::DecodedImageFrame* web_canvas_frame_reinterpreted_in_srgb(Gfx::DecodedImage
 
 // What Bindings/Rust/src/html/canvas_bitmap.rs asks of LibWeb.
 Gfx::DecodedImageFrame* web_canvas_transparent_frame(i32 width, i32 height);
+
+// What Bindings/Rust/src/fingerprint.rs asks of LibWeb.
+Gfx::DecodedImageFrame* web_canvas_frame_with_changed_pixels(Gfx::DecodedImageFrame const*, void* context, void (*change)(void*, u8* pixels, size_t size, i32 width, size_t pitch, bool premultiplied));
 }
 
 static ErrorOr<ByteBuffer> encode_bitmap(Gfx::DecodedImageFrame const& frame, bool as_jpeg, Optional<i32> jpeg_quality)
@@ -67,6 +70,24 @@ bool web_canvas_encode_bitmap(Gfx::DecodedImageFrame const* frame, bool as_jpeg,
 Gfx::DecodedImageFrame* web_canvas_frame_reinterpreted_in_srgb(Gfx::DecodedImageFrame const* frame)
 {
     return new Gfx::DecodedImageFrame { frame->with_pixels_reinterpreted_in({}) };
+}
+
+// A copy of the frame, allocated with new for the caller to take over, whose pixels are lent to change once, or null if
+// the frame does not have four bytes for each pixel, the last one of them alpha.
+Gfx::DecodedImageFrame* web_canvas_frame_with_changed_pixels(Gfx::DecodedImageFrame const* frame, void* context, void (*change)(void*, u8* pixels, size_t size, i32 width, size_t pitch, bool premultiplied))
+{
+    auto original = frame->bitmap_sharing_pixels();
+    if (original->format() != Gfx::BitmapFormat::BGRA8888 && original->format() != Gfx::BitmapFormat::RGBA8888)
+        return nullptr;
+    auto bitmap = original->clone();
+    if (bitmap.is_error())
+        return nullptr;
+    auto& copy = *bitmap.value();
+    change(context, copy.scanline_u8(0), copy.size_in_bytes(), copy.width(), copy.pitch(), copy.alpha_type() == Gfx::AlphaType::Premultiplied);
+    auto changed_frame = Gfx::DecodedImageFrame::create(copy, frame->color_space());
+    if (changed_frame.is_error())
+        return nullptr;
+    return new Gfx::DecodedImageFrame { changed_frame.release_value() };
 }
 
 // A frame of transparent black pixels of the size, in sRGB, allocated with new for the caller to take over, or null if

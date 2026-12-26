@@ -333,7 +333,7 @@ impl Navigator {
     }
 
     pub(crate) fn hardware_concurrency(&self, _: &BrandedCallContext<'_>) -> WebIdlResult<u64> {
-        Ok(navigator_mixins::hardware_concurrency())
+        Ok(navigator_mixins::hardware_concurrency(&self.settings()))
     }
 
     pub(crate) fn device_memory(&self, _: &BrandedCallContext<'_>) -> WebIdlResult<f64> {

@@ -610,7 +610,8 @@ impl RenderingContext<WebGL2> {
                 if pixels.is_empty() {
                     return;
                 }
-                if write_checked(&dst_data, pixels, destination_bytes.start).is_err() {
+                let pixels = self.pixels_for_page(pixels, width, height, format, r#type);
+                if write_checked(&dst_data, &pixels, destination_bytes.start).is_err() {
                     self.set_error(GL_INVALID_OPERATION);
                 }
             });

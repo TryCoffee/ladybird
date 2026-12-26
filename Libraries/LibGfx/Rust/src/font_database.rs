@@ -14,6 +14,7 @@ use hashbrown::HashMap;
 use std::ffi::c_void;
 use std::hash::BuildHasherDefault;
 use std::ptr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 unsafe extern "C" {
@@ -75,12 +76,53 @@ pub struct FontDatabase {
     /// NB: The memo holds typefaces, not fonts, so a font of each size that a page asks for lives only while it is in use
     ///     or among the fonts made last, instead of for as long as the process.
     pub(crate) fallback_typefaces: Mutex<FallbackTypefaces>,
+    /// Protection from fingerprinting: Pages do not find out which other than common fonts are installed.
+    pub(crate) only_common_fonts: AtomicBool,
 }
 
 impl FontDatabase {
-    fn installed() -> Option<&'static Self> {
+    pub(crate) fn installed() -> Option<&'static Self> {
         // SAFETY: The process only has a database that `system_fonts` made, which is never freed.
         unsafe { ladybird_gfx_process_font_database().cast::<Self>().as_ref() }
+    }
+
+    /// Whether a page may use the installed family that it names. What the large distributions of Linux install is
+    /// common, and the names that fontconfig maps to those. The rest say a lot about the user.
+    pub fn may_use(&self, family: &Utf16FlyString) -> bool {
+        const COMMON: [&str; 21] = [
+            "Arial",
+            "Courier",
+            "Courier New",
+            "Cousine",
+            "DejaVu Sans",
+            "DejaVu Sans Mono",
+            "DejaVu Serif",
+            "Helvetica",
+            "Liberation Mono",
+            "Liberation Sans",
+            "Liberation Serif",
+            "Noto Color Emoji",
+            "Noto Sans",
+            "Noto Sans CJK JP",
+            "Noto Sans CJK KR",
+            "Noto Sans CJK SC",
+            "Noto Sans CJK TC",
+            "Noto Sans Mono",
+            "Noto Serif",
+            "Times",
+            "Times New Roman",
+        ];
+        if !cfg!(target_os = "linux") || !self.only_common_fonts.load(Ordering::Relaxed) {
+            return true;
+        }
+        let family = family.to_utf16();
+        COMMON.iter().any(|common| {
+            family.len() == common.len()
+                && family
+                    .iter()
+                    .zip(common.bytes())
+                    .all(|(&unit, byte)| u8::try_from(unit).is_ok_and(|unit| unit.eq_ignore_ascii_case(&byte)))
+        })
     }
 
     /// A process installs its fonts before it uses them.

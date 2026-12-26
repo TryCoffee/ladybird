@@ -600,8 +600,13 @@ impl<'a> Resolver<'a> {
                 (candidate, MatchingFont::Author(group))
             }));
         }
-        let provider = &FontDatabase::of_process().provider;
+        let database = FontDatabase::of_process();
+        let provider = &database.provider;
         let add_installed_family = |name: &Utf16FlyString, candidates: &mut Vec<_>| {
+            // NB: What a generic family stands for is the platform's choice. A page cannot ask for it by name.
+            if source == FontFamilySource::AuthorAndSystem && !database.may_use(family) && !database.may_use(name) {
+                return;
+            }
             candidates.extend(provider.faces_of_family(name).into_iter().map(|(style, face)| {
                 // FIXME: Support system fonts that have a range of weights, etc.
                 let candidate = FontMatchingCandidate {

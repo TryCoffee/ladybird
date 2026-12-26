@@ -248,6 +248,7 @@ endpoint HubServer
     closed_tabs_changed() =|
     update_settings(u64 change_id, ByteString changes_json) =|
     set_private_force_dark_for_host(String host, Optional<bool> enabled) =|
+    set_fingerprint_protection(u64 secret, Vector<String> exceptions) =|
     destroy_view(u64 view_id) =|
     view_set_viewport(u64 view_id, Web::DevicePixelSize size, double device_pixel_ratio) =|
     view_set_system_theme(u64 view_id, Core::AnonymousBuffer theme) =|

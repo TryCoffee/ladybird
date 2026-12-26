@@ -79,6 +79,7 @@ extern "C" fn ladybird_gfx_process_font_database() -> *const c_void {
             &[b"file://", &font_directory()[..]].concat(),
         )),
         fallback_typefaces: Mutex::default(),
+        only_common_fonts: false.into(),
     });
     (&raw const *DATABASE).cast()
 }

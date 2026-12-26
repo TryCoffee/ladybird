@@ -4678,6 +4678,17 @@ void Application::global_privacy_control_changed(Badge<ApplicationSettingsObserv
     update_ui_process_loader_config();
 }
 
+void Application::set_fingerprint_protection(u64 secret, Vector<String> exceptions)
+{
+    m_fingerprint_secret = secret;
+    m_fingerprint_exceptions = move(exceptions);
+    WorkerAgentManager::the().update_fingerprint_protection();
+    ViewImplementation::for_each_view([](ViewImplementation& view) {
+        view.fingerprint_protection_changed();
+        return IterationDecision::Continue;
+    });
+}
+
 void Application::update_ui_process_loader_config()
 {
     Web::update_loader_config([&](auto& config) {

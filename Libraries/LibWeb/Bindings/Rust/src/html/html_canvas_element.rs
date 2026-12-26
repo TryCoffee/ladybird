@@ -43,6 +43,7 @@ use crate::canvas_2d::canvas::Canvas;
 use crate::canvas_2d::exports::{create_on_screen_context, notify_backing_storage_lost};
 use crate::compositor_connection::{CompositorConnection, SharedBuffer};
 use crate::file_api::blob::Blob;
+use crate::fingerprint;
 use crate::html::canvas_bitmap::{CanvasBitmap, ReadIn, bitmap_size_for_dimensions, read_in_for_serialization};
 use crate::html::canvas_rendering_context2d::CanvasRenderingContext2D;
 use crate::html::canvas_rendering_context2d_settings::CanvasRenderingContext2DSettings;
@@ -856,7 +857,11 @@ fn copy_of_bitmap(this: &DomNode, r#type: &Utf16String) -> WebIdlResult<Option<I
     if !is_origin_clean(this) {
         return Err(security_error());
     }
-    Ok(frame)
+    // SAFETY: The node is live, and LibWeb returns the live relevant settings object of its node document.
+    let settings = unsafe {
+        CppEnvironmentSettingsObject::from_raw(web_bindings_relevant_settings_object_of_node_document(this.as_ptr()))
+    };
+    Ok(frame.map(|frame| fingerprint::frame_for(&settings, frame)))
 }
 
 /// https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-todataurl

@@ -8,6 +8,7 @@
 #include <LibCore/EventLoop.h>
 #include <LibFetch/Loader/LoaderConfig.h>
 #include <LibGC/Function.h>
+#include <LibGfx/Font/FontDatabase.h>
 #include <LibRequests/RequestClient.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/Compositor/CompositorConnection.h>
@@ -145,6 +146,15 @@ void ConnectionFromClient::set_navigator_compatibility_mode(Web::NavigatorCompat
 void ConnectionFromClient::set_preferred_languages(Vector<String> preferred_languages)
 {
     Web::update_loader_config([&](auto& config) { config.preferred_languages = move(preferred_languages); });
+}
+
+void ConnectionFromClient::set_fingerprint_protection(u64 secret, Vector<String> exceptions)
+{
+    Gfx::FontDatabase::set_only_common_fonts(secret != 0);
+    Web::update_loader_config([&](auto& config) {
+        config.fingerprint_secret = secret;
+        config.fingerprint_exceptions = move(exceptions);
+    });
 }
 
 void ConnectionFromClient::close_worker()

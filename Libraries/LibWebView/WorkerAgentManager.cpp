@@ -298,6 +298,7 @@ ErrorOr<NonnullRefPtr<WebWorkerClient>> WorkerAgentManager::create_worker_client
     client->async_set_user_agent(Application::the().user_agent_string());
     client->async_set_navigator_compatibility_mode(Application::the().navigator_compatibility_mode());
     client->async_set_preferred_languages(Application::settings().languages());
+    client->async_set_fingerprint_protection(Application::the().fingerprint_secret(), Application::the().fingerprint_exceptions());
 
     m_clients.append(client);
     return client;
@@ -631,6 +632,14 @@ void WorkerAgentManager::update_preferred_languages(Vector<String> const& prefer
 {
     for_each_client_with_inside_settings([&](WebWorkerClient& client, auto const&) {
         client.async_set_preferred_languages(preferred_languages);
+        return IterationDecision::Continue;
+    });
+}
+
+void WorkerAgentManager::update_fingerprint_protection()
+{
+    for_each_client_with_inside_settings([&](WebWorkerClient& client, auto const&) {
+        client.async_set_fingerprint_protection(Application::the().fingerprint_secret(), Application::the().fingerprint_exceptions());
         return IterationDecision::Continue;
     });
 }

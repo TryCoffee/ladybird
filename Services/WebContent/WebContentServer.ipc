@@ -292,6 +292,7 @@ endpoint WebContentServer routed by Web::PageId page_id
     set_preferred_languages(Web::PageId page_id, Vector<String> preferred_languages) =|
     set_browsing_behavior(Web::PageId page_id, WebView::BrowsingBehavior browsing_behavior) =|
     set_enable_global_privacy_control(Web::PageId page_id, bool enable) =|
+    set_fingerprint_protection(Web::PageId page_id, u64 secret, Vector<String> exceptions) =|
     set_network_prediction_enabled(Web::PageId page_id, bool enabled) =|
     set_spell_checking_available(Web::PageId page_id, bool available) =|
     set_writing_suggestions_available(Web::PageId page_id, bool available) =|

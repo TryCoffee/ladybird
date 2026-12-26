@@ -27,6 +27,7 @@ use crate::bindings::{Exception, WebIdlResult};
 use crate::canvas_2d::canvas::Canvas;
 use crate::canvas_2d::exports::create_offscreen_context;
 use crate::file_api::blob::Blob;
+use crate::fingerprint;
 use crate::html::canvas_bitmap::{
     CanvasBitmap, ReadIn, bitmap_size_for_dimensions, read_in_for_serialization, type_is_jpeg,
 };
@@ -479,7 +480,9 @@ impl OffscreenCanvas {
         }
 
         // 4. Let bitmap be a copy of this's bitmap.
-        let bitmap = self.frame(read_in_for_serialization(&options.r#type));
+        let bitmap = self
+            .frame(read_in_for_serialization(&options.r#type))
+            .map(|frame| fingerprint::frame_for(&self.environment_settings_object(), frame));
 
         // 5. Let result be a new promise object.
         // NB: See above.

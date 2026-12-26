@@ -53,6 +53,7 @@ use path_font_provider::PathFontProvider;
 use shared_font_provider::SharedFontProvider;
 use std::ffi::c_void;
 use std::ptr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 unsafe extern "C" {
@@ -110,6 +111,7 @@ fn install(provider: impl SystemFontProvider + 'static) {
     let database = Box::leak(Box::new(FontDatabase {
         provider: Box::new(provider),
         fallback_typefaces: Mutex::new(HashMap::default()),
+        only_common_fonts: AtomicBool::new(false),
     }));
     // SAFETY: The database lives as long as the process.
     unsafe { ladybird_gfx_process_install_font_database((&raw const *database).cast()) };
@@ -144,6 +146,14 @@ pub unsafe extern "C" fn font_database_rust_install_font_service(
     let client = FontServiceClient::new(transport);
     install(SharedFontProvider::new(catalog, catalog_size, generation, client));
     true
+}
+
+/// Whether pages of this process only get to use common ones of the installed fonts, as protection from fingerprinting.
+#[unsafe(no_mangle)]
+pub extern "C" fn font_database_rust_set_only_common_fonts(only_common_fonts: bool) {
+    if let Some(database) = FontDatabase::installed() {
+        database.only_common_fonts.store(only_common_fonts, Ordering::Relaxed);
+    }
 }
 
 fn into_raw_or_null(typeface: Option<Arc<Typeface>>) -> *const Typeface {

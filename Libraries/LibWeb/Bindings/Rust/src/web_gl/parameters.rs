@@ -83,7 +83,9 @@ use super::web_gl_rendering_context_base::{
 };
 use super::web_gl_shader::WebGLShader;
 use super::web_gl_uniform_location::WebGLUniformLocation;
+use crate::bindings::environment_settings_object::settings_object_of_realm;
 use crate::bindings::interface::{Inherits, NavigatorCompatibilityMode, navigator_compatibility_mode};
+use crate::fingerprint;
 
 /// VENDOR, RENDERER, VERSION, and SHADING_LANGUAGE_VERSION name the browser's WebGL implementation rather than the
 /// GPU, whose own strings are only behind WEBGL_debug_renderer_info. Each engine words them its own way, so the answer
@@ -137,7 +139,16 @@ fn unmasked_renderer(context: &ContextState, cx: &BrandedCallContext<'_>) -> Val
             string_value(cx, Utf16String::from_ascii(b"Apple GPU"))
         }
         NavigatorCompatibilityMode::Gecko => string_value(cx, sanitized_renderer(context)),
-        _ => string_parameter(context, cx, GL_RENDERER),
+        _ => {
+            let settings = settings_object_of_realm(cx.vm(), context.realm());
+            let other = fingerprint::token(&settings).and_then(|token| {
+                fingerprint::other_gpu(token, &String::from_utf8_lossy(&context.proxy.get_string(GL_RENDERER)))
+            });
+            match other {
+                Some(other) => string_value(cx, Utf16String::from_ascii(other.as_bytes())),
+                None => string_parameter(context, cx, GL_RENDERER),
+            }
+        }
     }
 }
 

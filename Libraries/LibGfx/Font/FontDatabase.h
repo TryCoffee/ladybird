@@ -28,6 +28,8 @@ namespace FontDatabase {
 ErrorOr<void> install_font_service(IPC::ChannelEnd<FontClientEndpoint> const&, IPC::File catalog, u64 catalog_size, u64 generation);
 // Has this process load the fonts at a file:// or resource:// URI by itself, or without one, the fonts of the platform.
 void install_fonts_of_this_process(Optional<StringView> uri = {});
+// Whether pages of this process only get to use common ones of the installed fonts, as protection from fingerprinting.
+void set_only_common_fonts(bool);
 bool is_installed();
 
 RefPtr<Font> get(Utf16FlyString const& family, float point_size, u16 weight, u16 width, u8 slope);

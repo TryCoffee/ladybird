@@ -206,7 +206,9 @@ impl FontLoader {
                 return;
             };
             if let Some(name) = source.local_name() {
-                let typeface = FontDatabase::of_process().provider.typeface_by_local_name(&name);
+                let database = FontDatabase::of_process();
+                let typeface = database.provider.typeface_by_local_name(&name);
+                let typeface = typeface.filter(|typeface| database.may_use(&typeface.facts().family));
                 if typeface.is_some() {
                     Self::font_did_load_or_fail(this, vm, typeface);
                     return;

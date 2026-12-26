@@ -169,6 +169,12 @@ public:
     void extension_settings_may_have_changed();
     // Whether speculative connections and lookups are made, which an extension may turn off.
     bool network_prediction_enabled() const { return m_network_prediction_enabled; }
+
+    // Protection from fingerprinting, see Web::LoaderConfig. A secret of 0 turns it off. Pages follow when they load.
+    void set_fingerprint_protection(u64 secret, Vector<String> exceptions);
+    u64 fingerprint_secret() const { return m_fingerprint_secret; }
+    Vector<String> const& fingerprint_exceptions() const { return m_fingerprint_exceptions; }
+
     ErrorOr<void, String> start_extension_background_page_for_testing(StringView id);
 
     // Installs the extension in the packed file at the path, which the user picked, once the user accepts the prompt
@@ -905,6 +911,8 @@ private:
     // Whether the extensions that load now do so as the browser starts.
     bool m_loads_extensions_at_start { false };
     bool m_network_prediction_enabled { true };
+    u64 m_fingerprint_secret { 0 };
+    Vector<String> m_fingerprint_exceptions;
     // The extensions whose background pages wait for start_extension_background_page_for_testing().
     HashTable<String> m_extensions_held_from_start_for_testing;
     // The popup that each tab has open, by the ID of the tab's view.

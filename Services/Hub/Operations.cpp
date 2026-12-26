@@ -706,6 +706,11 @@ void hub_update_settings(u64 change_id, Arguments::UpdateSettings& arguments)
     Application::settings().apply_changes(arguments.changes_json);
 }
 
+void hub_set_fingerprint_protection(u64 secret, Arguments::SetFingerprintProtection& arguments)
+{
+    Application::the().set_fingerprint_protection(secret, move(arguments.exceptions));
+}
+
 void hub_set_private_force_dark_for_host(Arguments::SetPrivateForceDarkForHost& arguments)
 {
     auto& [host, enabled] = arguments;

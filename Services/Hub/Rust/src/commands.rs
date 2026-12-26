@@ -529,6 +529,7 @@ impl Handler for Rc<Service> {
         closed_tabs_changed => ClosedTabsChanged,
         update_settings => UpdateSettings,
         set_private_force_dark_for_host => SetPrivateForceDarkForHost,
+        set_fingerprint_protection => SetFingerprintProtection,
         destroy_view => DestroyView,
         release_backing_store => ReleaseBackingStore,
         did_refresh_display => DidRefreshDisplay,

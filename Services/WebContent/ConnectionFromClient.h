@@ -277,6 +277,7 @@ private:
     virtual void set_preferred_languages(Web::PageId page_id, Vector<String>) override;
     virtual void set_browsing_behavior(Web::PageId page_id, WebView::BrowsingBehavior) override;
     virtual void set_enable_global_privacy_control(Web::PageId page_id, bool) override;
+    virtual void set_fingerprint_protection(Web::PageId page_id, u64 secret, Vector<String> exceptions) override;
     virtual void set_network_prediction_enabled(Web::PageId page_id, bool) override;
     virtual void set_spell_checking_available(Web::PageId page_id, bool available) override;
     virtual void set_writing_suggestions_available(Web::PageId page_id, bool available) override;

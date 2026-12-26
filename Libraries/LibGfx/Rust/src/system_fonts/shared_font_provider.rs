@@ -470,6 +470,7 @@ mod tests {
         let database = FontDatabase {
             provider: Box::new(fixture.provider),
             fallback_typefaces: Mutex::default(),
+            only_common_fonts: false.into(),
         };
         let bold = FfiFaceStyle { weight: 700, ..REGULAR };
         for _ in 0..2 {

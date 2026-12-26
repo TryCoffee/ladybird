@@ -53,6 +53,11 @@ void install_fonts_of_this_process(Optional<StringView> uri)
     FFI::font_database_rust_install_fonts_of_this_process(uri.has_value() ? &uri_bytes : nullptr);
 }
 
+void set_only_common_fonts(bool only_common_fonts)
+{
+    FFI::font_database_rust_set_only_common_fonts(only_common_fonts);
+}
+
 bool is_installed()
 {
     return ladybird_gfx_process_font_database() != nullptr;

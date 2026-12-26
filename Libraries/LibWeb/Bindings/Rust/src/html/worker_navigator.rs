@@ -123,8 +123,8 @@ impl WorkerNavigator {
         Ok(navigator_mixins::on_line())
     }
 
-    pub(crate) fn hardware_concurrency(&self, _: &BrandedCallContext<'_>) -> WebIdlResult<u64> {
-        Ok(navigator_mixins::hardware_concurrency())
+    pub(crate) fn hardware_concurrency(&self, cx: &BrandedCallContext<'_>) -> WebIdlResult<u64> {
+        Ok(navigator_mixins::hardware_concurrency(&Self::settings(cx)))
     }
 
     pub(crate) fn storage(&self, cx: &BrandedCallContext<'_>) -> WebIdlResult<Ref<StorageManager>> {
