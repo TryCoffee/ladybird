@@ -25,6 +25,9 @@
 #include <UI/Qt/RemoteDownloads.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/WebContentView.h>
+#if defined(AK_OS_LINUX)
+#    include <UI/Qt/WindowScreenObserver.h>
+#endif
 #ifdef AK_OS_MACOS
 #    include <UI/Qt/BrowserHelperMac.h>
 #    include <UI/Qt/PageHost.h>
@@ -275,6 +278,11 @@ private:
         tab->view = new Ladybird::WebContentView(&tab->window, {}, initial_state());
         layout->addWidget(tab->view);
         tab->view->show_in_page_host_of_its_own();
+#if defined(AK_OS_LINUX)
+        // The browser says the scale of the monitor its window is on, at first and whenever that changes.
+        auto* screen = new Ladybird::WindowScreenObserver(tab->window);
+        screen->on_device_pixel_ratio_change = [screen, view = tab->view] { view->set_device_pixel_ratio(screen->device_pixel_ratio()); };
+#endif
         // Creates the native window now, while the app id above is its own.
         tab->window.winId();
 
