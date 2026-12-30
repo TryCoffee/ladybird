@@ -15,7 +15,7 @@ use libjs_rust::api::{
     ArrayBufferOrder, TypedArrayBase, is_typed_array_out_of_bounds, make_typed_array_with_buffer_witness_record,
     typed_array_length,
 };
-use libjs_rust::api::{Gc, Trace};
+use libjs_rust::api::{Gc, Trace, Vm};
 use libweb_webaudio::rendering::analyser_render_node::create_analyser_render_node;
 use libweb_webaudio::rendering::audio_frame_ring::AudioFrameRing;
 use libweb_webaudio::rendering::fft::{FFT, FFTDirection};

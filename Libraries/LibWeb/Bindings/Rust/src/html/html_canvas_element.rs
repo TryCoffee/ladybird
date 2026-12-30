@@ -35,7 +35,9 @@ use crate::bindings::callback::CallbackFunction;
 use crate::bindings::conversions::FromJs;
 use crate::bindings::conversions::{CppInterface, UsvString};
 use crate::bindings::dom_node::DomNode;
-use crate::bindings::interface::{Ref, allocate, cell_from_abi, cell_into_abi, realm_of_node_document};
+use crate::bindings::interface::{
+    Ref, allocate, cell_from_abi, cell_into_abi, realm_of_node_document, settings_object_of_node_document,
+};
 use crate::bindings::promise::{deferred_invoke, pending_steps, run_pending_steps};
 use crate::bindings::world::{self, BrandedCallContext, on_main_thread};
 use crate::bindings::{Exception, WebIdlResult};
@@ -841,10 +843,7 @@ fn copy_of_bitmap(this: &DomNode, r#type: &Utf16String) -> WebIdlResult<Option<I
     if !is_origin_clean(this) {
         return Err(security_error());
     }
-    // SAFETY: The node is live, and LibWeb returns the live relevant settings object of its node document.
-    let settings = unsafe {
-        CppEnvironmentSettingsObject::from_raw(web_bindings_relevant_settings_object_of_node_document(this.as_ptr()))
-    };
+    let settings = settings_object_of_node_document(this.cell());
     Ok(frame.map(|frame| fingerprint::frame_for(&settings, frame)))
 }
 
