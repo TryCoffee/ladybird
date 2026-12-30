@@ -123,6 +123,9 @@ public:
         if (!document.isObject()) {
             if (line.trimmed() == "\"Quit\"")
                 QCoreApplication::exit(0);
+            // The browser wants to know whether this thread still does anything.
+            else if (line.trimmed() == "\"Ping\"")
+                send("Pong", QJsonValue::Null);
             return;
         }
         auto object = document.object();
